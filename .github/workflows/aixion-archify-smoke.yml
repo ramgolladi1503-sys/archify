@@ -1,0 +1,41 @@
+name: Aixion Archify public fixture smoke
+on:
+  push:
+    branches: [aixion/architecture-atlas]
+    paths: ['.github/workflows/aixion-archify-smoke.yml', 'aixion/atlas/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fixture-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Check runtime and runner syntax
+        run: |
+          node --version
+          node --check aixion/atlas/run-atlas.mjs
+          ARCHIFY_UPDATE_CHECK_DISABLED=1 node archify/bin/archify.mjs doctor
+      - name: Native offline fixture reports
+        env:
+          ARCHIFY_UPDATE_CHECK_DISABLED: '1'
+          ARCHIFY_UPDATE_NOTICE_DISABLED: '1'
+        run: |
+          set -eu
+          node archify/bin/archify.mjs code-analysis prepare archify/modules/code-analysis/test/fixtures/py-basic --language py --locale en --out "$RUNNER_TEMP/archify-py"
+          node archify/bin/archify.mjs code-analysis prepare archify/modules/code-analysis/test/fixtures/ts-basic --language ts --locale en --out "$RUNNER_TEMP/archify-ts"
+          test -s "$RUNNER_TEMP/archify-py/analysis/repo.analysis.html"
+          test -s "$RUNNER_TEMP/archify-ts/analysis/repo.analysis.html"
+      - name: Public fixture reports only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: archify-public-fixtures
+          path: |
+            ${{ runner.temp }}/archify-py/analysis/repo.analysis.html
+            ${{ runner.temp }}/archify-ts/analysis/repo.analysis.html
+          if-no-files-found: error
+          retention-days: 3
